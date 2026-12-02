@@ -1,0 +1,226 @@
+// ER-Diagramm – ansehen: Inhalt auf https://dbdiagram.io einfügen
+// Legende:
+//   GEGEBEN   = ID kommt aus dem JSON (nur article.id)
+//   GENERIERT = Surrogatschlüssel, selbst erzeugt (bigint generated always as identity)
+//   unique    = Dedupe-Schlüssel für ON CONFLICT DO NOTHING
+//   Verknüpfungstabellen haben keine eigene ID, PK = beide FKs
+
+Project DatenbankPraktikum {
+  database_type: 'PostgreSQL'
+  Note: '''
+  Quelle: Tabelle articles(article jsonb, isEnglishArticle boolean), ein Insert-Block pro JSON-Schema.
+
+  Notizen:
+  - Für Spiegel eine Site anlegen.
+  - Englische Topics am "->" splitten (Teil davor = Parent).
+  - Bei mehreren Autoren gelten die Departments für alle Autoren des Artikels.
+  - Autor ohne Namen: pro Artikel ein neuer Autor, nur für diesen Artikel.
+  - Englische Artikel: ~20.500 Duplikate (gleiche uuid) -> DISTINCT ON (uuid), neueste nach "updated".
+  - Query-Idee: Wie viele Autoren ohne Namen gibt es pro Department?
+  '''
+}
+
+Enum sentiment {
+  positive
+  negative
+  neutral
+  none
+}
+
+// ---------- Site ----------
+
+Table site {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null, note: 'Spiegel: feste Zeile; Englisch: thread.site']
+  url text
+  country text [note: 'thread.country']
+  type_id bigint [ref: > site_type.id]
+}
+
+Table site_type {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null, note: 'thread.site_type']
+}
+
+Table site_category_value {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null, note: 'thread.site_categories (160 Werte)']
+}
+
+Table site_category {
+  site_id bigint [ref: > site.id]
+  site_category_value_id bigint [ref: > site_category_value.id]
+  indexes {
+    (site_id, site_category_value_id) [pk]
+  }
+}
+
+// ---------- Artikel ----------
+
+Table article {
+  id text [pk, note: 'GEGEBEN: Spiegel id (UUID), Englisch uuid (SHA1-Hex, 40 Zeichen)']
+  title text [note: 'Spiegel headline.main / Englisch title']
+  text text
+  publication_date timestamptz [note: 'Spiegel date_published / Englisch published']
+  url text
+  site_id bigint [not null, ref: > site.id]
+  channel_id bigint [ref: > channel.id, note: 'nur Spiegel, sonst NULL']
+  sentiment sentiment [note: 'nur Englisch']
+  ai_allowed boolean [note: 'nur Englisch (ai_allow)']
+}
+
+// ---------- Kategorien / Channel ----------
+
+Table category {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null, note: 'Englisch categories (17 Werte)']
+}
+
+Table article_category {
+  article_id text [ref: > article.id]
+  category_id bigint [ref: > category.id]
+  indexes {
+    (article_id, category_id) [pk]
+  }
+  Note: 'nur Englisch, mehrere Kategorien pro Artikel möglich'
+}
+
+Table channel {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [not null, note: 'Spiegel channel bzw. subchannel']
+  parent_id bigint [ref: > channel.id, note: 'optional: subchannel -> channel']
+  indexes {
+    (name, parent_id) [unique, note: 'NULLS NOT DISTINCT']
+  }
+}
+
+Table channel_category {
+  channel_id bigint [ref: > channel.id]
+  category_id bigint [ref: > category.id]
+  indexes {
+    (channel_id, category_id) [pk]
+  }
+  Note: 'von Hand gepflegt (Politik -> Politics, ...); Ausland, Panorama usw. ohne Eintrag'
+}
+
+// ---------- Topics ----------
+
+Table topic {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [not null]
+  parent_id bigint [ref: > topic.id, note: 'Englisch: Teil vor "->"']
+  indexes {
+    (name, parent_id) [unique, note: 'NULLS NOT DISTINCT']
+  }
+}
+
+Table article_topic {
+  article_id text [ref: > article.id]
+  topic_id bigint [ref: > topic.id]
+  indexes {
+    (article_id, topic_id) [pk]
+  }
+}
+
+// ---------- Entities (nur Englisch) ----------
+
+Table person {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null]
+}
+
+Table article_person {
+  article_id text [ref: > article.id]
+  person_id bigint [ref: > person.id]
+  sentiment sentiment
+  indexes {
+    (article_id, person_id) [pk]
+  }
+}
+
+Table organization {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null]
+}
+
+Table article_organization {
+  article_id text [ref: > article.id]
+  organization_id bigint [ref: > organization.id]
+  sentiment sentiment
+  indexes {
+    (article_id, organization_id) [pk]
+  }
+}
+
+Table location {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null]
+}
+
+Table article_location {
+  article_id text [ref: > article.id]
+  location_id bigint [ref: > location.id]
+  sentiment sentiment
+  indexes {
+    (article_id, location_id) [pk]
+  }
+}
+
+// ---------- Autoren ----------
+
+Table author {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [note: 'NICHT unique: Autor ohne Namen wird pro Artikel neu angelegt']
+  abbreviation text [note: 'nur Spiegel']
+}
+
+Table article_author {
+  article_id text [ref: > article.id]
+  author_id bigint [ref: > author.id]
+  indexes {
+    (article_id, author_id) [pk]
+  }
+}
+
+Table department {
+  id bigint [pk, increment, note: 'GENERIERT']
+  name text [unique, not null, note: 'nur Spiegel']
+}
+
+Table author_department {
+  author_id bigint [ref: > author.id]
+  department_id bigint [ref: > department.id]
+  indexes {
+    (author_id, department_id) [pk]
+  }
+}
+
+TableGroup site_bereich {
+  site
+  site_type
+  site_category
+  site_category_value
+}
+
+TableGroup kategorien {
+  category
+  article_category
+  channel
+  channel_category
+}
+
+TableGroup entities {
+  person
+  article_person
+  organization
+  article_organization
+  location
+  article_location
+}
+
+TableGroup autoren {
+  author
+  article_author
+  department
+  author_department
+}
