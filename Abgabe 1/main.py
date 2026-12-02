@@ -3,7 +3,6 @@ import psycopg
 import spiegel_importer
 import english_importer
 import subprocess
-import os
 
 DOCKER_CONTAINER_NAME = "docker-db-1"
 
@@ -122,7 +121,7 @@ def apply_optimizations():
 
 def read_pgbench_parameters():
     try:
-        skip = input("Möchtest du die Standardwerte für Clients (10), Jobs (4) und Dauer (30) verwenden? (j/n): ").strip().lower()
+        skip = input("Möchtest du die Standardwerte für Clients (10), Jobs (4) und Dauer (30) verwenden? (J/n): ").strip().lower()
         if skip == "j" or skip == "":
             clients, jobs, duration = 10, 4, 30
         else:
