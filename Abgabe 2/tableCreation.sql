@@ -1,0 +1,165 @@
+CREATE DATABASE relational;
+
+CREATE TYPE sentiment_typ AS ENUM ('positiv', 'neutral', 'negativ', 'none');
+
+CREATE TABLE article (
+    id VARCHAR(255) PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    text TEXT NOT NULL,
+    publication_date TIMESTAMP,
+    url VARCHAR(255),
+    source VARCHAR(255),
+    ai_allowed BOOLEAN DEFAULT TRUE,
+    sentiment sentiment_typ
+);
+
+CREATE TABLE author(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255),
+    abbreviation VARCHAR(50)
+);
+
+CREATE TABLE department(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE author_department(
+    author_id INT,
+    department_id INT,
+
+    PRIMARY KEY (author_id, department_id),
+    FOREIGN KEY (author_id) REFERENCES author(id),
+    FOREIGN KEY (department_id) REFERENCES department(id)
+);
+
+CREATE TABLE article_author(
+    article_id VARCHAR(255),
+    author_id INT,
+
+    PRIMARY KEY (article_id, author_id),
+    FOREIGN KEY (article_id) REFERENCES article(id),
+    FOREIGN KEY (author_id) REFERENCES author(id)
+);
+
+CREATE TABLE site_type(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE site_category_value(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE site(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255),
+    url VARCHAR(255),
+    country VARCHAR(255),
+    type_id INT,
+
+    FOREIGN KEY (type_id) REFERENCES site_type(id)
+);
+
+CREATE TABLE category(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE channel(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255),
+    parent_id INT,
+
+    FOREIGN KEY (parent_id) REFERENCES channel(id)
+);
+
+CREATE TABLE topic(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255),
+    parent_id INT,
+
+    FOREIGN KEY (parent_id) REFERENCES topic(id)
+);
+
+CREATE TABLE person(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE organization(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE location(
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255)
+);
+
+CREATE TABLE channel_category(
+    channel_id INT,
+    category_id INT,
+
+    PRIMARY KEY (channel_id, category_id),
+    FOREIGN KEY (channel_id) REFERENCES channel(id),
+    FOREIGN KEY (category_id) REFERENCES category(id)
+);
+
+CREATE TABLE site_category(
+    site_id INT,
+    site_category_value_id INT,
+
+    PRIMARY KEY (site_id, site_category_value_id),
+    FOREIGN KEY (site_id) REFERENCES site(id),
+    FOREIGN KEY (site_category_value_id) REFERENCES site_category_value(id)
+);
+
+CREATE TABLE article_category(
+    article_id VARCHAR(255),
+    category_id INT,
+
+    PRIMARY KEY (article_id, category_id),
+    FOREIGN KEY (article_id) REFERENCES article(id),
+    FOREIGN KEY (category_id) REFERENCES category(id)
+);
+
+CREATE TABLE article_topic(
+    article_id VARCHAR(255),
+    topic_id INT,
+
+    PRIMARY KEY (article_id, topic_id),
+    FOREIGN KEY (article_id) REFERENCES article(id),
+    FOREIGN KEY (topic_id) REFERENCES topic(id)
+);
+
+CREATE TABLE article_person(
+    article_id VARCHAR(255),
+    person_id INT,
+    sentiment sentiment_typ,
+
+    PRIMARY KEY (article_id, person_id),
+    FOREIGN KEY (article_id) REFERENCES article(id),
+    FOREIGN KEY (person_id) REFERENCES person(id)
+);
+
+CREATE TABLE article_organization(
+    article_id VARCHAR(255),
+    organization_id INT,
+    sentiment sentiment_typ,
+
+    PRIMARY KEY (article_id, organization_id),
+    FOREIGN KEY (article_id) REFERENCES article(id),
+    FOREIGN KEY (organization_id) REFERENCES organization(id)
+);
+
+CREATE TABLE article_location(
+    article_id VARCHAR(255),
+    location_id INT,
+    sentiment sentiment_typ,
+
+    PRIMARY KEY (article_id, location_id),
+    FOREIGN KEY (article_id) REFERENCES article(id),
+    FOREIGN KEY (location_id) REFERENCES location(id)
+);
