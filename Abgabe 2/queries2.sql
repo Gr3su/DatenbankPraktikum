@@ -4,7 +4,7 @@
 
 SELECT title, sentiment
 FROM article
-WHERE sentiment = 'negativ'
+WHERE sentiment = 'negative'
 
 
 -- ##########################

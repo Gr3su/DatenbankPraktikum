@@ -1,27 +1,26 @@
-CREATE DATABASE relational;
-
-CREATE TYPE sentiment_typ AS ENUM ('positiv', 'neutral', 'negativ', 'none');
+CREATE TYPE sentiment_typ AS ENUM ('positive', 'neutral', 'negative', 'mixed', 'none');
 
 CREATE TABLE article (
     id VARCHAR(255) PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
+    title TEXT,
     text TEXT NOT NULL,
-    publication_date TIMESTAMP,
-    url VARCHAR(255),
-    source VARCHAR(255),
-    ai_allowed BOOLEAN DEFAULT TRUE,
+    publication_date TIMESTAMPTZ,
+    url TEXT,
+    site_id INT NOT NULL,
+    channel_id INT,
+    ai_allowed BOOLEAN,
     sentiment sentiment_typ
 );
 
 CREATE TABLE author(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255),
-    abbreviation VARCHAR(50)
+    name TEXT,
+    abbreviation TEXT
 );
 
 CREATE TABLE department(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name VARCHAR(255) UNIQUE NOT NULL
 );
 
 CREATE TABLE author_department(
@@ -44,17 +43,17 @@ CREATE TABLE article_author(
 
 CREATE TABLE site_type(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name VARCHAR(255) UNIQUE NOT NULL
 );
 
 CREATE TABLE site_category_value(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name VARCHAR(255) UNIQUE NOT NULL
 );
 
 CREATE TABLE site(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255),
+    name VARCHAR(255) UNIQUE NOT NULL,
     url VARCHAR(255),
     country VARCHAR(255),
     type_id INT,
@@ -64,7 +63,7 @@ CREATE TABLE site(
 
 CREATE TABLE category(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name VARCHAR(255) UNIQUE NOT NULL
 );
 
 CREATE TABLE channel(
@@ -72,6 +71,7 @@ CREATE TABLE channel(
     name VARCHAR(255),
     parent_id INT,
 
+    UNIQUE NULLS NOT DISTINCT (name, parent_id),
     FOREIGN KEY (parent_id) REFERENCES channel(id)
 );
 
@@ -80,22 +80,23 @@ CREATE TABLE topic(
     name VARCHAR(255),
     parent_id INT,
 
+    UNIQUE NULLS NOT DISTINCT (name, parent_id),
     FOREIGN KEY (parent_id) REFERENCES topic(id)
 );
 
 CREATE TABLE person(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name VARCHAR(255) UNIQUE NOT NULL
 );
 
 CREATE TABLE organization(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name TEXT UNIQUE NOT NULL
 );
 
 CREATE TABLE location(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255)
+    name VARCHAR(255) UNIQUE NOT NULL
 );
 
 CREATE TABLE channel_category(
@@ -163,3 +164,7 @@ CREATE TABLE article_location(
     FOREIGN KEY (article_id) REFERENCES article(id),
     FOREIGN KEY (location_id) REFERENCES location(id)
 );
+
+ALTER TABLE article
+    ADD FOREIGN KEY (site_id) REFERENCES site(id),
+    ADD FOREIGN KEY (channel_id) REFERENCES channel(id);
