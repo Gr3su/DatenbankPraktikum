@@ -4,7 +4,7 @@
 
 SELECT title, sentiment
 FROM article
-WHERE sentiment = 'negative'
+WHERE sentiment = 'negative';
 
 
 -- ##########################
@@ -77,41 +77,47 @@ WHERE text ~* '\y[a-zA-Z]{10}\y';
 -- ##########################
 
 -- Gruppiert nach exaktem match.
-SELECT COUNT(*) AS Anzahl, a.article -> 'date_published'
-FROM article a
-GROUP BY a.article -> 'date_published'
-ORDER BY Anzahl DESC;
+SELECT COUNT(*) AS anzahl, publication_date
+FROM article
+GROUP BY publication_date
+ORDER BY anzahl DESC;
+
 -- ORDER BY a.article -> 'date_published' DESC;
 
--- Gruppiert nach Monat.
+-- Gruppiert nach Monat
+SELECT COUNT(*) AS anzahl,
+       to_char(publication_date, 'YYYY-MM') AS zeitraum
+FROM article
+WHERE publication_date IS NOT NULL
+GROUP BY zeitraum
+ORDER BY zeitraum;
+
+
+-- Gruppiert nach Woche
 SELECT COUNT(*) AS Anzahl,
-       date_trunc('month', (a.publication_date)::timestamptz) AS zeitraum
+ date_trunc('week', (a.publication_date)::timestamptz) AS zeitraum
 FROM article a
 GROUP BY zeitraum
 ORDER BY Zeitraum;
 
--- Gruppiert nach woche.
-SELECT COUNT(*) AS Anzahl,
-       date_trunc('week', (a.publication_date)::timestamptz) AS zeitraum
-FROM article a
+-- Gruppiert nach Tag
+SELECT COUNT(*) AS anzahl,
+       to_char(publication_date, 'YYYY-MM-DD') AS zeitraum
+FROM article
+WHERE publication_date IS NOT NULL
 GROUP BY zeitraum
-ORDER BY Zeitraum;
+--ORDER BY zeitraum;
+ORDER BY anzahl DESC;
 
--- Gruppiert nach Tag.
-SELECT COUNT(*) AS Anzahl,
-       date_trunc('day', (a.publication_date)::timestamptz) AS zeitraum
-FROM article a
+-- Gruppiert nach Stunde
+SELECT COUNT(*) AS anzahl,
+       to_char(publication_date, 'YYYY-MM-DD HH24:00') AS zeitraum
+FROM article
+WHERE publication_date IS NOT NULL
 GROUP BY zeitraum
---ORDER BY Zeitraum;
-ORDER BY Anzahl DESC;
+--ORDER BY zeitraum;
+ORDER BY anzahl DESC;
 
--- Gruppiert nach hour.
-SELECT COUNT(*) AS Anzahl,
-       date_trunc('hour', (a.publication_date)::timestamptz) AS zeitraum
-FROM article a
-GROUP BY zeitraum
---ORDER BY Zeitraum;
-ORDER BY Anzahl DESC;
 
 -- ##########################
 -- (5) grouping articles by topics, authors, . . .
@@ -138,7 +144,8 @@ ORDER BY word_count;
 
 -- alternative:
 SELECT SUM((LENGTH(text) - LENGTH(REPLACE(LOWER(text), LOWER('trump'), ''))) / LENGTH('trump')) AS word_counted
-FROM article;
+FROM article
+ORDER BY word_counted;
 
 
 -- ##########################
@@ -152,7 +159,8 @@ ORDER BY word_count;
 
 -- alternative:
 SELECT REGEXP_COUNT(text, '\S+') AS word_count
-FROM article;
+FROM article
+ORDER BY word_count DESC;
 
 
 -- 8.2 number of sentences in texts
@@ -162,7 +170,8 @@ ORDER BY sentence_count;
 
 -- alternative:
 SELECT REGEXP_COUNT(text, '[A-Z][^.A-Z]*\.') AS num_sentences
-FROM article;
+FROM article
+ORDER BY num_sentences DESC;
 
 /*
 * ######################################
@@ -178,4 +187,4 @@ SELECT t.name, COUNT(*) AS occurences
 FROM article AS a JOIN article_topic AS ant ON (a.id = ant.article_id) JOIN topic AS t ON (ant.topic_id = t.id)
 GROUP BY t.id
 ORDER BY occurences DESC
-LIMIT 100
+LIMIT 100;
