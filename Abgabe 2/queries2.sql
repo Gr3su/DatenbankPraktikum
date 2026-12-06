@@ -1,45 +1,168 @@
-/*
-* simple filtering on single JSONB fields
-*/
+-- ##########################
+-- (1) simple filtering on single JSONB fields
+-- ##########################
+
 SELECT title, sentiment
 FROM article
 WHERE sentiment = 'negativ'
 
-/*
-* extracting JSONB list fields into PostgreSQL arrays
-*/
+
+-- ##########################
+-- (2) extracting JSONB list fields into PostgreSQL arrays
+-- ##########################
 
 
+-- ##########################
+-- (3) full-text search (exact and regular expressions) in articles and their headlines
+-- ##########################
 
-
-
-
-/*
-* length of texts
-*/
-SELECT title, LENGTH(text)
+-- 3.1 Exact Search
+-- 1. Titel: 'Obama' (Englisch)
+SELECT title
 FROM article
+WHERE to_tsvector('english', title) @@ to_tsquery('english', 'Obama');
 
-/*
-* number of occurrences of strings in texts
-*/
+-- 2. Titel: 'climate change policy' (Englisch)
+SELECT title
+FROM article
+WHERE to_tsvector('english', title) @@ phraseto_tsquery('english', 'climate change policy');
+
+-- 3. Titel: 'Union Berlin' (Deutsch)
+SELECT title
+FROM article
+WHERE to_tsvector('german', title) @@ phraseto_tsquery('german', 'Union Berlin');
+
+-- 4. Text: 'Obama' (Englisch)
+SELECT text
+FROM article
+WHERE to_tsvector('english', text) @@ to_tsquery('english', 'Obama');
+
+-- 5. Text: 'climate change policy' (Englisch)
+SELECT text
+FROM article
+WHERE to_tsvector('english', text) @@ phraseto_tsquery('english', 'climate change policy');
+
+SELECT text
+FROM article
+WHERE to_tsvector('german', text) @@ phraseto_tsquery('german', 'Union Berlin');
+
+-- 3.2 RegEx Search
+SELECT title
+FROM article
+WHERE title ~* '\yPoliti[a-z]\y';
+
+SELECT title
+FROM article
+WHERE title ~* '\y202[0-9]\y';
+
+SELECT title
+FROM article
+WHERE title ~* '\y[a-zA-Z]{5}\y';
+
+SELECT text
+FROM article
+WHERE text ~* '\yPoliti[a-z]\y';
+
+SELECT text
+FROM article
+WHERE text ~* '\y202[0-9]\y';
+
+SELECT text
+FROM article
+WHERE text ~* '\y[a-zA-Z]{10}\y';
+
+
+-- ##########################
+-- (4) grouping articles by publication date at different granularities (hour, day, week, ...)
+-- ##########################
+
+-- Gruppiert nach exaktem match.
+SELECT COUNT(*) AS Anzahl, a.article -> 'date_published'
+FROM article a
+GROUP BY a.article -> 'date_published'
+ORDER BY Anzahl DESC;
+-- ORDER BY a.article -> 'date_published' DESC;
+
+-- Gruppiert nach Monat.
+SELECT COUNT(*) AS Anzahl,
+       date_trunc('month', (a.publication_date)::timestamptz) AS zeitraum
+FROM article a
+GROUP BY zeitraum
+ORDER BY Zeitraum;
+
+-- Gruppiert nach woche.
+SELECT COUNT(*) AS Anzahl,
+       date_trunc('week', (a.publication_date)::timestamptz) AS zeitraum
+FROM article a
+GROUP BY zeitraum
+ORDER BY Zeitraum;
+
+-- Gruppiert nach Tag.
+SELECT COUNT(*) AS Anzahl,
+       date_trunc('day', (a.publication_date)::timestamptz) AS zeitraum
+FROM article a
+GROUP BY zeitraum
+--ORDER BY Zeitraum;
+ORDER BY Anzahl DESC;
+
+-- Gruppiert nach hour.
+SELECT COUNT(*) AS Anzahl,
+       date_trunc('hour', (a.publication_date)::timestamptz) AS zeitraum
+FROM article a
+GROUP BY zeitraum
+--ORDER BY Zeitraum;
+ORDER BY Anzahl DESC;
+
+-- ##########################
+-- (5) grouping articles by topics, authors, . . .
+-- ##########################
+
+
+
+-- ##########################
+-- (6) length of texts
+-- ##########################
+
+SELECT title, LENGTH(text)
+FROM article;
+
+
+
+-- ##########################
+-- (7) number of occurrences of strings in texts
+-- ##########################
+
 SELECT title, REGEXP_COUNT(text, 'trump') AS word_count
 FROM article
 ORDER BY word_count;
 
-/*
-* number of words in texts
-*/
+-- alternative:
+SELECT SUM((LENGTH(text) - LENGTH(REPLACE(LOWER(text), LOWER('trump'), ''))) / LENGTH('trump')) AS word_counted
+FROM article;
+
+
+-- ##########################
+-- (8) number of words, sentences, . . . in texts
+-- ##########################
+
+-- 8.1 number of words in texts
 SELECT title, array_length(string_to_array(text, '\S+'), 1) AS word_count
 FROM article
 ORDER BY word_count;
 
-/*
-* number of sentences in texts
-*/
+-- alternative:
+SELECT REGEXP_COUNT(text, '\S+') AS word_count
+FROM article;
+
+
+-- 8.2 number of sentences in texts
 SELECT title, REGEXP_COUNT(text, '\b[^.!?]+[.!?]+') AS sentence_count
 FROM article
 ORDER BY sentence_count;
+
+-- alternative:
+SELECT REGEXP_COUNT(text, '[A-Z][^.A-Z]*\.') AS num_sentences
+FROM article;
 
 /*
 * ######################################
