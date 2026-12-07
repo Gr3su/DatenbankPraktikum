@@ -127,6 +127,23 @@ ORDER BY anzahl DESC;
 -- (5) grouping articles by topics, authors, . . .
 -- ##########################
 
+-- group by topic
+SELECT COUNT(*) AS num_of_articles, t.name
+FROM article_topic a_t JOIN topic t on a_t.topic_id = t.id
+GROUP BY t.id
+ORDER BY num_of_articles DESC;
+
+-- group by author (by id, empty author has no id)
+SELECT COUNT(*) AS num_of_articles, LEFT(a.name, 50) 
+FROM article_author a_a JOIN author a ON a_a.author_id = a.id
+GROUP BY a.id
+ORDER BY num_of_articles DESC;
+
+-- group by locations mentioned as entity
+SELECT COUNT(*) AS num_of_articles, l.name
+FROM article_location a_l JOIN location l ON a_l.location_id = l.id
+GROUP BY l.id
+ORDER BY num_of_articles DESC;
 
 
 -- ##########################
