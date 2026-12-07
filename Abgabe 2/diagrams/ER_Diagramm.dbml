@@ -4,18 +4,29 @@
 //   GENERIERT = Surrogatschlüssel, selbst erzeugt (bigint generated always as identity)
 //   unique    = Dedupe-Schlüssel für ON CONFLICT DO NOTHING
 //   Verknüpfungstabellen haben keine eigene ID, PK = beide FKs
+//   Umsetzung (sql/tableCreation.sql): SERIAL/INT statt bigint identity, VARCHAR(255) wo die Daten
+//   es zulassen, das Enum heißt dort sentiment_typ.
+//   Leere Strings aus dem JSON werden als NULL gespeichert, nie als ''.
+//   Namen (person, organization, location, author, topic) werden ohne Rücksicht auf Groß-/Kleinschreibung
+//   dedupliziert (Unique-Index auf lower(name)); gespeichert wird die häufigste Schreibweise.
 
 Project DatenbankPraktikum {
   database_type: 'PostgreSQL'
   Note: '''
   Quelle: Tabelle articles(article jsonb, isEnglishArticle boolean), ein Insert-Block pro JSON-Schema.
+  Die relationalen Tabellen liegen in derselben Datenbank wie articles (INSERT ... SELECT geht nicht über DB-Grenzen).
 
   Notizen:
   - Für Spiegel eine Site anlegen.
   - Englische Topics am "->" splitten (Teil davor = Parent).
   - Bei mehreren Autoren gelten die Departments für alle Autoren des Artikels.
-  - Autor ohne Namen: pro Artikel ein neuer Autor, nur für diesen Artikel.
+  - Autor ohne Namen (Spiegel und Englisch): pro Artikel ein neuer Autor, nur für diesen Artikel.
+  - Spiegel-Subchannel "default" = Platzhalter für "kein Subchannel" -> wird nicht angelegt, Artikel zeigt auf Hauptchannel.
+  - Sentiment: 27 verschiedene Rohwerte, explizit gemappt (Tippfehler korrigiert, Kategorien wie "crime" -> NULL).
   - Englische Artikel: ~20.500 Duplikate (gleiche uuid) -> DISTINCT ON (uuid), neueste nach "updated".
+  - Englische Datensätze mit ord_in_thread > 0 sind Kommentare (keine Topics/Kategorien/Entities/Sentiment)
+    -> Tabelle comment. Kommentierte Artikel, die nicht im Datensatz sind, werden aus thread.* als Artikel
+    ohne Text angelegt (~250).
   - Query-Idee: Wie viele Autoren ohne Namen gibt es pro Department?
   '''
 }
@@ -24,7 +35,8 @@ Enum sentiment {
   positive
   negative
   neutral
-  none
+  mixed [note: 'kommt im Datensatz vor (6 Artikel)']
+  none [note: 'Sentiment geprüft, aber nicht bestimmbar (auch unknown, undeclared, ...)']
 }
 
 // ---------- Site ----------
@@ -59,8 +71,9 @@ Table site_category {
 
 Table article {
   id text [pk, note: 'GEGEBEN: Spiegel id (UUID), Englisch uuid (SHA1-Hex, 40 Zeichen)']
-  title text [note: 'Spiegel headline.main / Englisch title']
-  text text
+  title text [note: 'Spiegel headline.main / Englisch title bzw. thread.title (Platzhalter); NULL wenn leer']
+  text text [note: 'NULL wenn leer; Spiegel: oft nur intro vorhanden']
+  intro text [note: 'nur Spiegel (intro)']
   publication_date timestamptz [note: 'Spiegel date_published / Englisch published']
   url text
   site_id bigint [not null, ref: > site.id]
@@ -69,11 +82,22 @@ Table article {
   ai_allowed boolean [note: 'nur Englisch (ai_allow)']
 }
 
+Table comment {
+  id text [pk, note: 'GEGEBEN: uuid des Kommentars']
+  article_id text [not null, ref: > article.id, note: 'thread.uuid = kommentierter Artikel']
+  ord_in_thread int
+  author text [note: 'Name des Kommentierenden (kein Autor im Sinne von author)']
+  text text
+  publication_date timestamptz [note: 'published']
+  url text
+  Note: 'nur Englisch (ord_in_thread > 0)'
+}
+
 // ---------- Kategorien / Channel ----------
 
 Table category {
   id bigint [pk, increment, note: 'GENERIERT']
-  name text [unique, not null, note: 'Englisch categories (17 Werte)']
+  name text [unique, not null, note: 'Englisch categories (17 Werte, identisch mit den Parents der englischen Topics)']
 }
 
 Table article_category {
@@ -82,12 +106,15 @@ Table article_category {
   indexes {
     (article_id, category_id) [pk]
   }
-  Note: 'nur Englisch, mehrere Kategorien pro Artikel möglich'
+  Note: '''mehrere Kategorien pro Artikel möglich.
+  Englisch: aus dem JSON (categories).
+  Spiegel: abgeleitet aus dem Channel (channel_category; Subchannel vor Hauptchannel) und aus den Topics
+  über eine von Hand gepflegte Zuordnung (topic_category_map in transformation.sql, case-insensitiv).'''
 }
 
 Table channel {
   id bigint [pk, increment, note: 'GENERIERT']
-  name text [not null, note: 'Spiegel channel bzw. subchannel']
+  name text [not null, note: 'Spiegel channel bzw. subchannel ("default" wird nicht angelegt)']
   parent_id bigint [ref: > channel.id, note: 'optional: subchannel -> channel']
   indexes {
     (name, parent_id) [unique, note: 'NULLS NOT DISTINCT']
@@ -100,7 +127,9 @@ Table channel_category {
   indexes {
     (channel_id, category_id) [pk]
   }
-  Note: 'von Hand gepflegt (Politik -> Politics, ...); Ausland, Panorama usw. ohne Eintrag'
+  Note: '''von Hand gepflegt, für Haupt- und Subchannel (Politik -> Politics, Ausland -> Politics,
+  Panorama -> Human Interest, Panorama/Justiz & Kriminalität -> Crime, Law and Justice, ...).
+  Ohne Eintrag: Mobilität, Geschichte, Start, International, Tests, Dein SPIEGEL, Backstage.'''
 }
 
 // ---------- Topics ----------
@@ -108,7 +137,7 @@ Table channel_category {
 Table topic {
   id bigint [pk, increment, note: 'GENERIERT']
   name text [not null]
-  parent_id bigint [ref: > topic.id, note: 'Englisch: Teil vor "->"']
+  parent_id bigint [ref: > topic.id, note: 'Englisch: Teil vor "->"; Spiegel-Topics sind flach (NULL)']
   indexes {
     (name, parent_id) [unique, note: 'NULLS NOT DISTINCT']
   }
@@ -171,7 +200,7 @@ Table article_location {
 Table author {
   id bigint [pk, increment, note: 'GENERIERT']
   name text [note: 'NICHT unique: Autor ohne Namen wird pro Artikel neu angelegt']
-  abbreviation text [note: 'nur Spiegel']
+  abbreviation text [note: 'nur Spiegel; nur beim namenlosen Autor oder wenn genau ein Name angegeben ist']
 }
 
 Table article_author {
@@ -200,6 +229,11 @@ TableGroup site_bereich {
   site_type
   site_category
   site_category_value
+}
+
+TableGroup artikel {
+  article
+  comment
 }
 
 TableGroup kategorien {

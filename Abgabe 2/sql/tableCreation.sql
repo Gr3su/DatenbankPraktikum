@@ -3,7 +3,8 @@ CREATE TYPE sentiment_typ AS ENUM ('positive', 'neutral', 'negative', 'mixed', '
 CREATE TABLE article (
     id VARCHAR(255) PRIMARY KEY,
     title TEXT,
-    text TEXT NOT NULL,
+    text TEXT,
+    intro TEXT,
     publication_date TIMESTAMPTZ,
     url TEXT,
     site_id INT NOT NULL,
@@ -68,7 +69,7 @@ CREATE TABLE category(
 
 CREATE TABLE channel(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255),
+    name VARCHAR(255) NOT NULL,
     parent_id INT,
 
     UNIQUE NULLS NOT DISTINCT (name, parent_id),
@@ -77,7 +78,7 @@ CREATE TABLE channel(
 
 CREATE TABLE topic(
     id SERIAL PRIMARY KEY,
-    name VARCHAR(255),
+    name VARCHAR(255) NOT NULL,
     parent_id INT,
 
     UNIQUE NULLS NOT DISTINCT (name, parent_id),
@@ -165,6 +166,27 @@ CREATE TABLE article_location(
     FOREIGN KEY (location_id) REFERENCES location(id)
 );
 
+-- Kommentare (englisch, ord_in_thread > 0) zu einem Artikel (thread.uuid)
+CREATE TABLE comment(
+    id VARCHAR(255) PRIMARY KEY,
+    article_id VARCHAR(255) NOT NULL,
+    ord_in_thread INT,
+    author TEXT,
+    text TEXT,
+    publication_date TIMESTAMPTZ,
+    url TEXT,
+
+    FOREIGN KEY (article_id) REFERENCES article(id)
+);
+
 ALTER TABLE article
     ADD FOREIGN KEY (site_id) REFERENCES site(id),
     ADD FOREIGN KEY (channel_id) REFERENCES channel(id);
+
+-- Namen werden ohne Rücksicht auf Groß-/Kleinschreibung dedupliziert ("Aaron Boone" = "AARON BOONE")
+CREATE UNIQUE INDEX person_name_lower_key ON person (lower(name));
+CREATE UNIQUE INDEX organization_name_lower_key ON organization (lower(name));
+CREATE UNIQUE INDEX location_name_lower_key ON location (lower(name));
+-- author: über md5, weil einzelne englische "Autoren" (Datenmüll, bis 27.557 Zeichen) zu lang für einen B-Tree-Index sind
+CREATE UNIQUE INDEX author_name_lower_key ON author (md5(lower(name)));
+CREATE UNIQUE INDEX topic_name_lower_key ON topic (lower(name), parent_id) NULLS NOT DISTINCT;
