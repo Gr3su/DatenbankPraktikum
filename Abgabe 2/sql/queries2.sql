@@ -12,6 +12,7 @@ WHERE sentiment = 'negative';
 -- ##########################
 
 
+
 -- ##########################
 -- (3) full-text search (exact and regular expressions) in articles and their headlines
 -- ##########################
@@ -173,18 +174,40 @@ SELECT REGEXP_COUNT(text, '[A-Z][^.A-Z]*\.') AS num_sentences
 FROM article
 ORDER BY num_sentences DESC;
 
-/*
-* ######################################
-* Own queries
-* ######################################
-*/
 
-/*
-* Most common topics of articles
-* Awkward in former Database, because the english articles and Spiegel-articles are structured differently, the topics are in arrays and nested in the english articles
-*/
+-- ######################################
+-- Own queries
+-- ######################################
+
+-- ######################################
+-- Most common topics of articles
+-- ######################################
+-- Awkward in former Database, because the english articles and Spiegel-articles are structured differently, the topics are in arrays and nested in the english articles
+
 SELECT t.name, COUNT(*) AS occurences
 FROM article AS a JOIN article_topic AS ant ON (a.id = ant.article_id) JOIN topic AS t ON (ant.topic_id = t.id)
 GROUP BY t.id
 ORDER BY occurences DESC
 LIMIT 100;
+
+
+-- ######################################
+-- Sentiments towards mentioned persons
+-- ######################################
+-- 
+
+SELECT p.name AS person_name, neg.negative_count, pos.positive_count, neu.neutral_count, positive_count - negative_count AS difference
+FROM (SELECT person_id, COUNT(*) AS negative_count
+    FROM article_person 
+    WHERE Sentiment = 'negativ'
+    GROUP BY person_id) AS neg
+NATURAL JOIN (SELECT person_id, COUNT(*) AS positive_count
+    FROM article_person 
+    WHERE Sentiment = 'positiv'
+    GROUP BY person_id) AS pos
+NATURAL JOIN (SELECT person_id, COUNT(*) AS neutral_count
+    FROM article_person 
+    WHERE Sentiment = 'neutral'
+    GROUP BY person_id) AS neu
+JOIN person AS p ON (neu.person_id = p.id)
+ORDER BY difference DESC;
