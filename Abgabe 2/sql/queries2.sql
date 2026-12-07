@@ -11,6 +11,9 @@ WHERE sentiment = 'negative';
 -- (2) extracting JSONB list fields into PostgreSQL arrays
 -- ##########################
 
+SELECT a.title AS title, ARRAY_AGG(t.name)
+FROM article AS a JOIN article_topic AS ant ON (a.id = ant.article_id) JOIN topic AS t ON (ant.topic_id = t.id)
+GROUP BY a.id
 
 
 -- ##########################
