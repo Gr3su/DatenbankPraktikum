@@ -13,7 +13,7 @@ WHERE sentiment = 'negative';
 
 SELECT a.title AS title, ARRAY_AGG(t.name)
 FROM article AS a JOIN article_topic AS ant ON (a.id = ant.article_id) JOIN topic AS t ON (ant.topic_id = t.id)
-GROUP BY a.id
+GROUP BY a.id;
 
 
 -- ##########################
@@ -150,9 +150,16 @@ ORDER BY num_of_articles DESC;
 -- (6) length of texts
 -- ##########################
 
-SELECT title, LENGTH(text)
-FROM article;
+SELECT title, LENGTH(text) AS textlength
+FROM article
+WHERE text IS NOT null
+ORDER BY textlength DESC;
 
+
+-- SELECT COUNT(*) AS count, LENGTH(text) AS textlength
+-- FROM article
+-- GROUP BY textlength
+-- ORDER BY textlength DESC;
 
 
 -- ##########################
@@ -165,8 +172,7 @@ ORDER BY word_count;
 
 -- alternative:
 SELECT SUM((LENGTH(text) - LENGTH(REPLACE(LOWER(text), LOWER('trump'), ''))) / LENGTH('trump')) AS word_counted
-FROM article
-ORDER BY word_counted;
+FROM article;
 
 
 -- ##########################
@@ -181,6 +187,7 @@ ORDER BY word_count;
 -- alternative:
 SELECT REGEXP_COUNT(text, '\S+') AS word_count
 FROM article
+WHERE text IS NOT null
 ORDER BY word_count DESC;
 
 
@@ -192,6 +199,7 @@ ORDER BY sentence_count;
 -- alternative:
 SELECT REGEXP_COUNT(text, '[A-Z][^.A-Z]*\.') AS num_sentences
 FROM article
+WHERE text IS NOT null
 ORDER BY num_sentences DESC;
 
 
