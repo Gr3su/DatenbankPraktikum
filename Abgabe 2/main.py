@@ -201,6 +201,7 @@ while True:
     print("[2] Datentransformation durchführen")
     print("[3] Tabellen löschen")
     print("[4] Komplett neu aufbauen (löschen, Schema erstellen, Transformation)")
+    print("[5] pgbench Dialog starten")
 
     choice = input("Bitte wähle eine Option: ")
 
