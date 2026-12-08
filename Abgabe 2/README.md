@@ -23,10 +23,12 @@ docker exec -i docker-db-1 psql -U postgres -v ON_ERROR_STOP=1 < transformation.
 In DataGrip/pgAdmin muss **transformation.sql** als ganzes Skript ausgeführt werden (nicht einzelne Statements), da Temp-Tabellen und Hilfsfunktionen nur innerhalb einer Session existieren.
 
 #### Dateien
++ **main.py** Hauptdialog zum ausführen verschiedener Datenbank Befehle
 + **sql/tableCreation.sql**: Schema des relationalen Modells (gemäß **diagrams/ER_Diagramm.dbml**)
 + **sql/transformation.sql**: Transformation JSONB (**articles**) → relationale Tabellen, läuft in einer Transaktion (alles oder nichts)
-+ **sql/dropTables.sql**: löscht alle relationalen Tabellen und Typen
++ **sql/dropTables.sql**: Löscht alle relationalen Tabellen und Typen
 + **sql/queries2.sql**: Queries auf dem relationalen Modell
++ **sql/dropOptimizations.sql**: Löscht alle selbst erstellten Indexe und materialized Views
 
 #### Auffälligkeiten / Entscheidungen bei der Transformation
 + Englische Artikel enthalten ~20.500 Duplikate (gleiche uuid). Übernommen wird jeweils die neueste Version nach "updated".
@@ -42,7 +44,8 @@ In DataGrip/pgAdmin muss **transformation.sql** als ganzes Skript ausgeführt we
 + Englische Topics ("Politics->government") werden am "->" in Parent und Untertopic aufgeteilt.
 
 ### Aufgabenaufteilung
++ Alle gemeinsamen erarbeiten zusammen das relationale Schema, Leo und Yannick erstellen ER Diagramme
 + Leo schreibt Konvertierer und Importer
 + Yannick schreibt SQL Queries zum erstellen der Tables und main Python Skript für den Dialog
 + Ruben und Johanna schreiben Queries für die alten Information Requirements
-+ Alle überlegen sich Query die in JSONB doof wäre
++ Alle überlegen sich Query die in JSONB "unschön" wäre
