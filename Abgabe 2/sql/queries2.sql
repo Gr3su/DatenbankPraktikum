@@ -18,6 +18,9 @@ GROUP BY a.id
 
 -- ##########################
 -- (3) full-text search (exact and regular expressions) in articles and their headlines
+-- tsvector is a data type that is optimized for text search. It stores lexemes (normalized words) and their positions in the document.
+-- tsquery is a data type that represents a text search query. It can be used to search for lexemes in a tsvector.
+-- lexems are the normalized forms of words, which are used for searching. For example, the lexeme for "running" is "run".
 -- ##########################
 
 -- 3.1 Exact Search
