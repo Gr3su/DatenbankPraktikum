@@ -174,6 +174,7 @@ def start_pgbench_dialog():
         print("[1] Benchmarks auflisten und ausführen")
         print("[2] Benchmark mit EXPLAIN ANALYZE analysieren")
         print("[3] Optimierungen ausführen")
+        print("[4] Alle Optimierungen rückgängig machen")
 
         choice = input("Bitte wähle eine Option: ")
 
@@ -191,6 +192,10 @@ def start_pgbench_dialog():
             explain_benchmark(benchmark)
         elif choice == "3":
             apply_optimizations()
+        elif choice == "4":
+            print("Rückgängig machen der Optimierungen...")
+            run_sql_file("dropOptimizations.sql")
+            print("Optimierungen wurden rückgängig gemacht.")
         else:
             print("Ungültige Option. Bitte wähle erneut.")
 
