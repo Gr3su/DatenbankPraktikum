@@ -5,6 +5,7 @@ import time
 import itertools
 import threading
 import subprocess
+from db_config import CONNINFO
 
 DOCKER_CONTAINER_NAME = "docker-db-1"
 BASE_DIR = Path(__file__).resolve().parent
@@ -22,7 +23,7 @@ def run_sql_file(file_name):
     sql_content = Path(BASE_DIR / "sql" / file_name).read_text(encoding="utf-8")
 
     # autocommit: die Skripte steuern ihre Transaktionen selbst (transformation.sql hat BEGIN/COMMIT)
-    with psycopg.connect("user=postgres password=postgres host=localhost", autocommit=True) as conn:
+    with psycopg.connect(CONNINFO, autocommit=True) as conn:
         with conn.cursor() as cur:
             cur.execute(sql_content)
 
