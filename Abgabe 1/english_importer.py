@@ -1,4 +1,5 @@
 import psycopg
+from db_config import CONNINFO
 import json
 from pathlib import Path
 
@@ -8,7 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent
 ARTICLES_DIR = BASE_DIR / "src" / "articles_eng"
 
 def import_articles():
-    with psycopg.connect("host=localhost dbname=postgres user=postgres password=postgres") as conn:
+    with psycopg.connect(CONNINFO) as conn:
         rows = []
         print(f"Importiere Artikel aus {ARTICLES_DIR}...")
         with conn.cursor() as cur:
