@@ -1,5 +1,6 @@
 from pathlib import Path
 import psycopg
+from db_config import CONNINFO
 import spiegel_importer
 import english_importer
 import subprocess
@@ -7,7 +8,7 @@ import subprocess
 DOCKER_CONTAINER_NAME = "docker-db-1"
 
 def create_table():
-    with psycopg.connect("user=postgres password=postgres host=localhost") as conn:
+    with psycopg.connect(CONNINFO) as conn:
         with conn.cursor() as cur:
             cur.execute("CREATE TABLE IF NOT EXISTS articles(" \
                         "article jsonb NOT NULL,"
@@ -69,7 +70,7 @@ def execute_pgbench(benchmark_file, clients: int = 10, jobs: int = 4, duration: 
 def explain_benchmark(benchmark_file):
     sql_content = benchmark_file.read_text(encoding="utf-8").strip().rstrip(";")
     try:
-        with psycopg.connect("user=postgres password=postgres host=localhost") as conn:
+        with psycopg.connect(CONNINFO) as conn:
             with conn.cursor() as cur:
                 cur.execute(f"EXPLAIN (ANALYZE, BUFFERS) {sql_content}")
                 for row in cur.fetchall():
@@ -105,7 +106,7 @@ def apply_optimizations():
 
     # autocommit, damit z.B. CREATE INDEX CONCURRENTLY funktioniert
     try:
-        with psycopg.connect("user=postgres password=postgres host=localhost", autocommit=True) as conn:
+        with psycopg.connect(CONNINFO, autocommit=True) as conn:
             for script in selected:
                 print(f"Führe {script.name} aus...")
                 try:
