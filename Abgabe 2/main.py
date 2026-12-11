@@ -199,6 +199,26 @@ def start_pgbench_dialog():
         else:
             print("Ungültige Option. Bitte wähle erneut.")
 
+def execute_custom_query():
+    query = input("Bitte gib deine SQL-Query ein (Ende mit Semikolon ';'): ")
+    if not query.strip().endswith(";"):
+        print("Die Query muss mit einem Semikolon ';' enden.")
+        return
+
+    try:
+        with psycopg.connect(CONNINFO) as conn:
+            with conn.cursor() as cur:
+                cur.execute(query)
+                if cur.description:
+                    rows = cur.fetchall()
+                    for row in rows:
+                        print(row)
+                else:
+                    print("Query erfolgreich ausgeführt.")
+    except psycopg.Error as e:
+        print("Fehler beim Ausführen der Query:")
+        print(e)
+
 while True:
     print("\n#####\nHauptmenü\n#####")
     print("[0] Beenden")
@@ -206,7 +226,8 @@ while True:
     print("[2] Datentransformation durchführen")
     print("[3] Tabellen löschen")
     print("[4] Komplett neu aufbauen (löschen, Schema erstellen, Transformation)")
-    print("[5] pgbench Dialog starten")
+    print("[5] Eigene Query abschicken")
+    print("[6] pgbench Dialog starten")
 
     choice = input("Bitte wähle eine Option: ")
 
@@ -225,6 +246,8 @@ while True:
     elif choice == "4":
         rebuild()
     elif choice == "5":
+        execute_custom_query()
+    elif choice == "6":
         start_pgbench_dialog()
     else:
         print("Ungültige Option. Bitte wähle erneut.")
