@@ -183,9 +183,11 @@ FROM article;
 -- ##########################
 
 -- 8.1 number of words in texts
-SELECT title, array_length(string_to_array(text, '\S+'), 1) AS word_count
+-- is only returning 1 for every entrie, pls fix
+SELECT LEFT(title, 50), array_length(string_to_array(text, '\S+'), 1) AS word_count
 FROM article
-ORDER BY word_count;
+WHERE text IS NOT null
+ORDER BY word_count DESC;
 
 -- alternative:
 SELECT REGEXP_COUNT(text, '\S+') AS word_count
@@ -195,9 +197,11 @@ ORDER BY word_count DESC;
 
 
 -- 8.2 number of sentences in texts
-SELECT title, REGEXP_COUNT(text, '\b[^.!?]+[.!?]+') AS sentence_count
+-- is only returning 0 for every entrie, pls fix
+SELECT LEFT(title, 50) , REGEXP_COUNT(text, '\b[^.!?]+[.!?]+') AS sentence_count
 FROM article
-ORDER BY sentence_count;
+WHERE text IS NOT null
+ORDER BY sentence_count DESC;
 
 -- alternative:
 SELECT REGEXP_COUNT(text, '[A-Z][^.A-Z]*\.') AS num_sentences
