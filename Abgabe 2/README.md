@@ -41,11 +41,12 @@ In DataGrip/pgAdmin muss **transformation.sql** als ganzes Skript ausgeführt we
 + Spiegel-Channels und häufige Spiegel-Topics sind von Hand den 17 englischen Kategorien zugeordnet. Beides fließt in **article_category** ein, damit Spiegel- und englische Artikel nach Kategorie vergleichbar sind (96 % der Spiegel-Artikel haben eine Kategorie).
 + Personen, Organisationen, Orte, Autoren und Topics werden ohne Rücksicht auf Groß-/Kleinschreibung dedupliziert ("Nato" = "NATO"); gespeichert wird die häufigste Schreibweise.
 + Englische Topics ("Politics->government") werden am "->" in Parent und Untertopic aufgeteilt.
++ Aufgrund dieser Änderungen der Semantik sind Performance-Vergleiche zwischen der Dokumentendatenbank und dem Relationalen Ansatz schwierig. Praxistests von verschiedenen Queries zeigen teils deutlich unterschiedliche Ergebnisse. 
 
 ### Aufgabenaufteilung
 + Alle gemeinsamen erarbeiten zusammen das relationale Schema, Leo und Yannick erstellen ER Diagramme
 + Leo schreibt Konvertierer und Importer
 + Yannick schreibt SQL Queries zum erstellen der Tables und main Python Skript für den Dialog
-+ Ruben und Johanna schreiben Queries für die alten Information Requirements
++ Ruben und Johanna schreiben Queries für die alten Information Requirements, Benchmarks und Optimierungen
 + Alle überlegen sich Query die in JSONB "unschön" wäre
 + Leo: eigene Query "neueste Artikel zu einem Topic" inkl. pgbench-Template und Optimierung (Index auf article_topic.topic_id), siehe **optimizations.md**
