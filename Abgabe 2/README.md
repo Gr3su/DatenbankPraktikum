@@ -35,7 +35,6 @@ In DataGrip/pgAdmin muss **transformation.sql** als ganzes Skript ausgeführt we
 + 13.239 der englischen Datensätze sind Kommentare (`ord_in_thread > 0`, keine Topics/Kategorien/Entities/Sentiment, ~120 Zeichen Text). Sie liegen in der Tabelle **comment** und verweisen auf den kommentierten Artikel. 247 kommentierte Artikel sind selbst nicht im Datensatz und werden aus den `thread`-Feldern (Titel, URL, Datum, Site) ohne Text angelegt.
 + Ergebnis: 37.052 Spiegel + 42.267 englische + 247 kommentierte Artikel = 79.566 Artikel, dazu 13.239 Kommentare.
 + Spiegel-Artikel haben oft nur ein `intro` und keinen `text`; beides wird übernommen. Leere Strings werden als NULL gespeichert.
-+ Die Tabellen liegen in derselben Datenbank wie **articles**, da PostgreSQL nicht per `INSERT ... SELECT` über Datenbankgrenzen hinweg kopieren kann.
 + Sentiment: Im Datensatz kommen 27 verschiedene Werte vor (u.a. Tippfehler wie "posiive", "Neutral", sowie Kategorien wie "crime"). Diese werden explizit gemappt; "mixed" wurde als eigener Wert ins Enum aufgenommen, Werte die eigentlich Kategorien sind werden NULL.
 + Spiegel-Subchannel "default" (bei ~20.000 Artikeln) ist ein Platzhalter für "kein Subchannel" und wird nicht als Channel angelegt.
 + Artikel ohne Autorennamen (Spiegel und Englisch) bekommen jeweils einen eigenen namenlosen Autor. Beim Spiegel gelten die Departments für alle Autoren eines Artikels.
@@ -49,3 +48,4 @@ In DataGrip/pgAdmin muss **transformation.sql** als ganzes Skript ausgeführt we
 + Yannick schreibt SQL Queries zum erstellen der Tables und main Python Skript für den Dialog
 + Ruben und Johanna schreiben Queries für die alten Information Requirements
 + Alle überlegen sich Query die in JSONB "unschön" wäre
++ Leo: eigene Query "neueste Artikel zu einem Topic" inkl. pgbench-Template und Optimierung (Index auf article_topic.topic_id), siehe **optimizations.md**

@@ -103,3 +103,25 @@ pgbench (10 clients, 4 jobs, 30 s):
 | with index | 1,085,012 | 0.277 ms | 36,162 |
 
 → about 49× faster.
+
+---
+---
+---
+
+**Vergleich JSONB (Aufgabe 1) und relational (Aufgabe 2)**
+
+Gleiche Fragestellungen, beide Seiten ohne zusätzliche Indizes, pgbench `-c 4 -j 4 -T 15`:
+
+| Query | Latenz JSONB | Latenz relational | Faktor |
+|---|---|---|---|
+| Volltextsuche im Titel nach „Obama“ | 791 ms | 310 ms | 2,6× schneller |
+| Spiegel-Artikel nach Tag gruppieren | 199 ms | 21 ms | 9,3× schneller |
+| Häufigste Spiegel-Topics | 158 ms | 251 ms | 1,6× langsamer |
+| Vorkommen von „trump“ in den Texten | 2.688 ms | 1.446 ms | 1,9× schneller |
+| Neueste Artikel zum Topic „Klimakrise“ | 152 ms | 12 ms | 12,5× schneller |
+
+Beobachtungen:
++ Die relationalen Tabellen sind kleiner und haben feste Datentypen. Duplikate gibt es nicht mehr (113.071 Zeilen in JSONB gegenüber 79.566 Artikeln plus 13.239 Kommentaren in einer eigenen Tabelle). Datumswerte liegen schon als `timestamptz` vor und müssen nicht in jeder Zeile aus Text umgewandelt werden. Außerdem muss kein JSON mehr geparst werden.
++ Am meisten profitieren Abfragen, die über einen Schlüssel suchen (Topic, Datum), weil nur die passenden Zeilen gelesen werden.
++ Bei „Häufigste Topics“ ist relational langsamer. In JSONB stehen die Topics direkt im Dokument, relational braucht es drei Joins (article, article_topic, topic). Normalisierung macht Abfragen, die ohnehin alle Daten lesen, also nicht automatisch schneller.
++ Mit den Optimierungen oben (z. B. dem Index auf article_topic.topic_id) wird die relationale Seite noch einmal deutlich schneller (12 ms → unter 1 ms pro Query).
