@@ -1,4 +1,4 @@
-\set idx random(1, 8)
+\set idx random(1, 7)
 
 SELECT quote_literal((ARRAY['trump', 'biden', 'climate', 'economy', 'germany', 'fish', 'datacenter'])[:idx]) AS search_word \gset
 
