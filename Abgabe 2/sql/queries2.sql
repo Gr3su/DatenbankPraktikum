@@ -89,40 +89,31 @@ FROM article
 GROUP BY publication_date
 ORDER BY anzahl DESC;
 
--- ORDER BY a.article -> 'date_published' DESC;
-
 -- Gruppiert nach Monat
-SELECT COUNT(*) AS anzahl,
-       to_char(publication_date, 'YYYY-MM') AS zeitraum
+SELECT COUNT(*) AS anzahl, date_trunc('month', publication_date)::date AS zeitraum
 FROM article
 WHERE publication_date IS NOT NULL
 GROUP BY zeitraum
 ORDER BY zeitraum;
 
-
 -- Gruppiert nach Woche
-SELECT COUNT(*) AS Anzahl,
- date_trunc('week', (a.publication_date)::timestamptz) AS zeitraum
+SELECT COUNT(*) AS Anzahl, date_trunc('week', (a.publication_date)::timestamptz) AS zeitraum
 FROM article a
 GROUP BY zeitraum
 ORDER BY Zeitraum;
 
 -- Gruppiert nach Tag
-SELECT COUNT(*) AS anzahl,
-       to_char(publication_date, 'YYYY-MM-DD') AS zeitraum
+SELECT COUNT(*) AS anzahl, publication_date::date AS zeitraum
 FROM article
 WHERE publication_date IS NOT NULL
 GROUP BY zeitraum
---ORDER BY zeitraum;
 ORDER BY anzahl DESC;
 
 -- Gruppiert nach Stunde
-SELECT COUNT(*) AS anzahl,
-       to_char(publication_date, 'YYYY-MM-DD HH24:00') AS zeitraum
+SELECT COUNT(*) AS anzahl, date_trunc('hour', publication_date) AS zeitraum
 FROM article
 WHERE publication_date IS NOT NULL
 GROUP BY zeitraum
---ORDER BY zeitraum;
 ORDER BY anzahl DESC;
 
 

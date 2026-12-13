@@ -1,4 +1,4 @@
-SELECT COUNT(*) AS anzahl, to_char(publication_date, 'YYYY-MM') AS zeitraum
+SELECT COUNT(*) AS anzahl, date_trunc('month', publication_date)::date AS zeitraum
 FROM article
 WHERE publication_date IS NOT NULL
 GROUP BY zeitraum
