@@ -11,7 +11,7 @@ WHERE sentiment = 'negative';
 -- (2) extracting JSONB list fields into PostgreSQL arrays
 -- ##########################
 
-SELECT a.title AS title, ARRAY_AGG(t.name)
+SELECT a.title AS title, ARRAY_AGG(t.name) AS topics
 FROM article AS a JOIN article_topic AS ant ON (a.id = ant.article_id) JOIN topic AS t ON (ant.topic_id = t.id)
 GROUP BY a.id;
 
@@ -219,6 +219,8 @@ ORDER BY occurences DESC;
 -- ######################################
 -- Sentiments towards mentioned persons
 -- ######################################
+-- Awkward in former Database, because the people mentioned are in arrays and nested as well and connecting them with the sentiments would have been even more expansive
+
 
 SELECT p.name AS person_name, neg.negative_count, pos.positive_count, neu.neutral_count, positive_count - negative_count AS difference
 FROM (SELECT person_id, COUNT(*) AS negative_count
