@@ -218,14 +218,12 @@ ORDER BY num_sentences DESC;
 SELECT t.name, COUNT(*) AS occurences
 FROM article AS a JOIN article_topic AS ant ON (a.id = ant.article_id) JOIN topic AS t ON (ant.topic_id = t.id)
 GROUP BY t.id
-ORDER BY occurences DESC
-LIMIT 100;
+ORDER BY occurences DESC;
 
 
 -- ######################################
 -- Sentiments towards mentioned persons
 -- ######################################
--- 
 
 SELECT p.name AS person_name, neg.negative_count, pos.positive_count, neu.neutral_count, positive_count - negative_count AS difference
 FROM (SELECT person_id, COUNT(*) AS negative_count
