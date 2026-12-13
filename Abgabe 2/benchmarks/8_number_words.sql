@@ -1,4 +1,3 @@
-SELECT REGEXP_COUNT(text, '\S+') AS word_count
-FROM article
-WHERE text IS NOT null
+SELECT word_count
+FROM mv_article_word_count
 ORDER BY word_count DESC;

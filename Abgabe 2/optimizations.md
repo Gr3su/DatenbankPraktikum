@@ -44,3 +44,27 @@ Benchmark runtime for 4_grouping_by_time_day.sql after optimization, without ind
 Benchmark runtime for 4_grouping_by_time_day.sql after optimization, with index over publication_date:
 
 ![](img/day_new_index.png)
+
+---
+---
+---
+
+**Optimizing by Materialized Views**
+
+Counting words on all articles, without MV:
+
+![](img/words_noMV.png)
+
+---
+
+[creating MV over words counted](optimizations/MV_words.sql)
+
+---
+
+[run new query utilizing the MV](benchmarks/8_number_words.sql)
+
+---
+
+Counting words on all articles, with MV:
+
+![](img/words_MV.png)

@@ -1,4 +1,3 @@
-SELECT REGEXP_COUNT(text, '[A-Z][^.A-Z]*\.') AS num_sentences
-FROM article
-WHERE text IS NOT null
+SELECT num_sentences
+FROM mv_article_sentences
 ORDER BY num_sentences DESC;
