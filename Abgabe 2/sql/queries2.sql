@@ -235,3 +235,19 @@ NATURAL JOIN (SELECT person_id, COUNT(*) AS neutral_count
     GROUP BY person_id) AS neu
 JOIN person AS p ON (neu.person_id = p.id)
 ORDER BY difference DESC;
+
+
+-- ######################################
+-- Newest articles for a topic
+-- ######################################
+-- Awkward in JSONB: topics are arrays inside every document (unnest each document), English topics look like
+-- "Politics->government", and the date is in 'date_published' (Spiegel) or 'published' (English).
+-- Relational: one join over article_topic, which can be supported by a plain B-tree index on topic_id
+-- (see optimizations/index_article_topic_topic_id.sql, benchmark: benchmarks/10_newest_articles_by_topic.sql).
+
+SELECT a.title, a.publication_date
+FROM article_topic at
+JOIN article a ON a.id = at.article_id
+WHERE at.topic_id = (SELECT id FROM topic WHERE name = 'Klimakrise' AND parent_id IS NULL)
+ORDER BY a.publication_date DESC
+LIMIT 10;
