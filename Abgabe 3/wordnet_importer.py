@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 import psycopg
+from psycopg import sql
 
 from db_config import CONNINFO, GRAPH_NAME
 
@@ -14,8 +15,6 @@ DATA_DIR = (
     / "src"
     / "yaml"
 )
-
-BATCH_SIZE = 1000
 
 SYNSET_META_KEYS = {
     "definition",
@@ -47,26 +46,144 @@ def _sanitize_rel_type(name: str) -> str:
     return cleaned
 
 
-def _chunked(items: list, size: int = BATCH_SIZE):
-    for i in range(0, len(items), size):
-        yield items[i : i + size]
-
-
 def _init_age(cur):
     cur.execute("LOAD 'age';")
     cur.execute('SET search_path = ag_catalog, "$user", public;')
+    cur.execute("SET LOCAL synchronous_commit = off;")
 
 
-def _run_cypher_batched(cur, cypher_query: str, rows: list, label: str):
-    total = len(rows)
-    if total == 0:
+def _ensure_vlabel(cur, label: str):
+    cur.execute(
+        """
+        SELECT l.id, l.seq_name
+        FROM ag_catalog.ag_label l
+        JOIN ag_catalog.ag_graph g ON l.graph = g.graphid
+        WHERE g.name = %s AND l.name = %s;
+        """,
+        (GRAPH_NAME, label),
+    )
+    row = cur.fetchone()
+    if row is None:
+        cur.execute("SELECT ag_catalog.create_vlabel(%s, %s);", (GRAPH_NAME, label))
+        cur.execute(
+            """
+            SELECT l.id, l.seq_name
+            FROM ag_catalog.ag_label l
+            JOIN ag_catalog.ag_graph g ON l.graph = g.graphid
+            WHERE g.name = %s AND l.name = %s;
+            """,
+            (GRAPH_NAME, label),
+        )
+        row = cur.fetchone()
+    return row[0], row[1]
+
+
+def _ensure_elabel(cur, label: str):
+    cur.execute(
+        """
+        SELECT 1
+        FROM ag_catalog.ag_label l
+        JOIN ag_catalog.ag_graph g ON l.graph = g.graphid
+        WHERE g.name = %s AND l.name = %s;
+        """,
+        (GRAPH_NAME, label),
+    )
+    if cur.fetchone() is None:
+        cur.execute("SELECT ag_catalog.create_elabel(%s, %s);", (GRAPH_NAME, label))
+
+
+def _bulk_insert_vertices(cur, label: str, rows: list[tuple[str, dict]]) -> dict[str, str]:
+    """Lädt Knoten per COPY in eine Temp-Tabelle und fügt sie direkt in die AGE-Vertex-Tabelle ein."""
+    if not rows:
+        return {}
+
+    label_id, seq_name = _ensure_vlabel(cur, label)
+
+    cur.execute(
+        "CREATE TEMP TABLE IF NOT EXISTS _tmp_vertices (ext_id TEXT, props TEXT) ON COMMIT DROP;"
+    )
+    cur.execute("TRUNCATE _tmp_vertices;")
+
+    with cur.copy("COPY _tmp_vertices (ext_id, props) FROM STDIN") as copy:
+        for ext_id, props in rows:
+            copy.write_row((ext_id, json.dumps(props, ensure_ascii=False)))
+
+    cur.execute(
+        sql.SQL(
+            """
+            WITH inserted AS (
+                SELECT
+                    ext_id,
+                    ag_catalog._graphid(%s::integer, nextval(%s)) AS gid,
+                    props::ag_catalog.agtype AS props
+                FROM _tmp_vertices
+            ),
+            ins AS (
+                INSERT INTO {}.{} (id, properties)
+                SELECT gid, props FROM inserted
+            )
+            SELECT ext_id, gid::text FROM inserted;
+            """
+        ).format(sql.Identifier(GRAPH_NAME), sql.Identifier(label)),
+        (label_id, f'"{GRAPH_NAME}"."{seq_name}"'),
+    )
+    id_map = {ext_id: gid for ext_id, gid in cur.fetchall()}
+    print(f"  {label}: {len(id_map)} Knoten importiert")
+    return id_map
+
+
+def _load_existing_id_map(cur, label: str) -> dict[str, str]:
+    cur.execute(
+        """
+        SELECT 1 FROM ag_catalog.ag_label l
+        JOIN ag_catalog.ag_graph g ON l.graph = g.graphid
+        WHERE g.name = %s AND l.name = %s;
+        """,
+        (GRAPH_NAME, label),
+    )
+    if cur.fetchone() is None:
+        return {}
+
+    cur.execute(
+        sql.SQL(
+            """
+            SELECT
+                btrim(ag_catalog.agtype_access_operator(VARIADIC ARRAY[properties, '"id"'::agtype])::text, '"'),
+                id::text
+            FROM {}.{};
+            """
+        ).format(sql.Identifier(GRAPH_NAME), sql.Identifier(label))
+    )
+    return {ext_id: gid for ext_id, gid in cur.fetchall() if ext_id is not None}
+
+
+def _bulk_insert_edges(
+    cur,
+    rel_type: str,
+    edges: list[tuple[str, str]],
+    src_map: dict[str, str],
+    dst_map: dict[str, str],
+):
+    """Fügt alle Kanten eines Typs per COPY in die AGE-Edge-Tabelle ein."""
+    resolved = [
+        (src_map[s], dst_map[t])
+        for s, t in edges
+        if s in src_map and t in dst_map
+    ]
+    if not resolved:
         return
-    sql = f"SELECT * FROM cypher('{GRAPH_NAME}', $$ {cypher_query} $$, %s::agtype) AS (v agtype);"
-    for idx, batch in enumerate(_chunked(rows), start=1):
-        cur.execute(sql, (json.dumps({"batch": batch}),))
-        done = min(idx * BATCH_SIZE, total)
-        if done == total or idx % 10 == 0:
-            print(f"  {label}: {done}/{total}")
+
+    _ensure_elabel(cur, rel_type)
+
+    with cur.copy(
+        sql.SQL("COPY {}.{} (start_id, end_id) FROM STDIN").format(
+            sql.Identifier(GRAPH_NAME), sql.Identifier(rel_type)
+        )
+    ) as copy:
+        for start_gid, end_gid in resolved:
+            copy.write_row((start_gid, end_gid))
+
+    print(f"  {rel_type}: {len(resolved)} Kanten importiert")
 
 
 def import_frames():
@@ -74,20 +191,12 @@ def import_frames():
     with frames_path.open("r", encoding="utf-8") as f:
         data = json.load(f)
 
-    rows = [{"id": k, "pattern": v} for k, v in data.items()]
+    rows = [(k, {"id": k, "pattern": v}) for k, v in data.items()]
 
     with psycopg.connect(CONNINFO) as conn:
         with conn.cursor() as cur:
             _init_age(cur)
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                CREATE (:Frame {id: row.id, pattern: row.pattern})
-                """,
-                rows,
-                "Frames",
-            )
+            _bulk_insert_vertices(cur, "Frame", rows)
         conn.commit()
 
 
@@ -107,15 +216,18 @@ def import_synsets():
 
         for synset_id, payload in data.items():
             synsets.append(
-                {
-                    "id": synset_id,
-                    "pos": payload.get("partOfSpeech"),
-                    "ili": payload.get("ili"),
-                    "wikidata": payload.get("wikidata"),
-                    "definitions": payload.get("definition", []),
-                    "examples": payload.get("example", []),
-                    "members": payload.get("members", []),
-                }
+                (
+                    synset_id,
+                    {
+                        "id": synset_id,
+                        "pos": payload.get("partOfSpeech"),
+                        "ili": payload.get("ili"),
+                        "wikidata": payload.get("wikidata"),
+                        "definitions": payload.get("definition", []),
+                        "examples": payload.get("example", []),
+                        "members": payload.get("members", []),
+                    },
+                )
             )
 
             for key, value in payload.items():
@@ -124,42 +236,14 @@ def import_synsets():
                 rel_type = _sanitize_rel_type(key)
                 for target_id in value:
                     if isinstance(target_id, str):
-                        synset_rels[rel_type].append(
-                            {"source": synset_id, "target": target_id}
-                        )
+                        synset_rels[rel_type].append((synset_id, target_id))
 
     with psycopg.connect(CONNINFO) as conn:
         with conn.cursor() as cur:
             _init_age(cur)
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                CREATE (:Synset {
-                    id: row.id,
-                    pos: row.pos,
-                    ili: row.ili,
-                    wikidata: row.wikidata,
-                    definitions: row.definitions,
-                    examples: row.examples,
-                    members: row.members
-                })
-                """,
-                synsets,
-                "Synsets",
-            )
-
-            for rel_type, rows in sorted(synset_rels.items()):
-                _run_cypher_batched(
-                    cur,
-                    f"""
-                    UNWIND $batch AS row
-                    MATCH (a:Synset {{id: row.source}}), (b:Synset {{id: row.target}})
-                    CREATE (a)-[:{rel_type}]->(b)
-                    """,
-                    rows,
-                    f"Synset-[:{rel_type}]->Synset",
-                )
+            synset_map = _bulk_insert_vertices(cur, "Synset", synsets)
+            for rel_type, edges in sorted(synset_rels.items()):
+                _bulk_insert_edges(cur, rel_type, edges, synset_map, synset_map)
         conn.commit()
 
 
@@ -172,7 +256,7 @@ def import_entries():
     sense_to_sense_rels = defaultdict(list)
     sense_to_synset_rels = defaultdict(list)
 
-    entry_files = sorted(data_file for data_file in DATA_DIR.glob("entries-*.json"))
+    entry_files = sorted(DATA_DIR.glob("entries-*.json"))
 
     for file_path in entry_files:
         with file_path.open("r", encoding="utf-8") as f:
@@ -193,35 +277,37 @@ def import_entries():
                 ]
 
                 words.append(
-                    {
-                        "id": word_id,
-                        "lemma": lemma,
-                        "pos": pos,
-                        "pronunciations": pronunciations,
-                        "forms": forms,
-                    }
+                    (
+                        word_id,
+                        {
+                            "id": word_id,
+                            "lemma": lemma,
+                            "pos": pos,
+                            "pronunciations": pronunciations,
+                            "forms": forms,
+                        },
+                    )
                 )
 
                 for sense in entry_data.get("sense", []):
                     sense_id = sense["id"]
                     senses.append(
-                        {
-                            "id": sense_id,
-                            "adjposition": sense.get("adjposition"),
-                            "examples": sense.get("sent", []),
-                        }
+                        (
+                            sense_id,
+                            {
+                                "id": sense_id,
+                                "adjposition": sense.get("adjposition"),
+                                "examples": sense.get("sent", []),
+                            },
+                        )
                     )
-                    word_sense_links.append({"word_id": word_id, "sense_id": sense_id})
+                    word_sense_links.append((word_id, sense_id))
 
                     if "synset" in sense:
-                        sense_synset_links.append(
-                            {"sense_id": sense_id, "synset_id": sense["synset"]}
-                        )
+                        sense_synset_links.append((sense_id, sense["synset"]))
 
                     for frame_id in sense.get("subcat", []):
-                        sense_frame_links.append(
-                            {"sense_id": sense_id, "frame_id": frame_id}
-                        )
+                        sense_frame_links.append((sense_id, frame_id))
 
                     for key, value in sense.items():
                         if key in SENSE_META_KEYS or not isinstance(value, list):
@@ -231,99 +317,27 @@ def import_entries():
                             if not isinstance(target_id, str):
                                 continue
                             if SYNSET_ID_RE.match(target_id):
-                                sense_to_synset_rels[rel_type].append(
-                                    {"source": sense_id, "target": target_id}
-                                )
+                                sense_to_synset_rels[rel_type].append((sense_id, target_id))
                             else:
-                                sense_to_sense_rels[rel_type].append(
-                                    {"source": sense_id, "target": target_id}
-                                )
+                                sense_to_sense_rels[rel_type].append((sense_id, target_id))
 
     with psycopg.connect(CONNINFO) as conn:
         with conn.cursor() as cur:
             _init_age(cur)
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                CREATE (:Word {
-                    id: row.id,
-                    lemma: row.lemma,
-                    pos: row.pos,
-                    pronunciations: row.pronunciations,
-                    forms: row.forms
-                })
-                """,
-                words,
-                "Words",
-            )
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                CREATE (:Sense {
-                    id: row.id,
-                    adjposition: row.adjposition,
-                    examples: row.examples
-                })
-                """,
-                senses,
-                "Senses",
-            )
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                MATCH (w:Word {id: row.word_id}), (s:Sense {id: row.sense_id})
-                CREATE (w)-[:HAS_SENSE]->(s)
-                """,
-                word_sense_links,
-                "HAS_SENSE",
-            )
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                MATCH (s:Sense {id: row.sense_id}), (syn:Synset {id: row.synset_id})
-                CREATE (s)-[:IN_SYNSET]->(syn)
-                """,
-                sense_synset_links,
-                "IN_SYNSET",
-            )
-            _run_cypher_batched(
-                cur,
-                """
-                UNWIND $batch AS row
-                MATCH (s:Sense {id: row.sense_id}), (f:Frame {id: row.frame_id})
-                CREATE (s)-[:HAS_FRAME]->(f)
-                """,
-                sense_frame_links,
-                "HAS_FRAME",
-            )
+            word_map = _bulk_insert_vertices(cur, "Word", words)
+            sense_map = _bulk_insert_vertices(cur, "Sense", senses)
+            synset_map = _load_existing_id_map(cur, "Synset")
+            frame_map = _load_existing_id_map(cur, "Frame")
 
-            for rel_type, rows in sorted(sense_to_sense_rels.items()):
-                _run_cypher_batched(
-                    cur,
-                    f"""
-                    UNWIND $batch AS row
-                    MATCH (a:Sense {{id: row.source}}), (b:Sense {{id: row.target}})
-                    CREATE (a)-[:{rel_type}]->(b)
-                    """,
-                    rows,
-                    f"Sense-[:{rel_type}]->Sense",
-                )
+            _bulk_insert_edges(cur, "HAS_SENSE", word_sense_links, word_map, sense_map)
+            _bulk_insert_edges(cur, "IN_SYNSET", sense_synset_links, sense_map, synset_map)
+            _bulk_insert_edges(cur, "HAS_FRAME", sense_frame_links, sense_map, frame_map)
 
-            for rel_type, rows in sorted(sense_to_synset_rels.items()):
-                _run_cypher_batched(
-                    cur,
-                    f"""
-                    UNWIND $batch AS row
-                    MATCH (a:Sense {{id: row.source}}), (b:Synset {{id: row.target}})
-                    CREATE (a)-[:{rel_type}]->(b)
-                    """,
-                    rows,
-                    f"Sense-[:{rel_type}]->Synset",
-                )
+            for rel_type, edges in sorted(sense_to_sense_rels.items()):
+                _bulk_insert_edges(cur, rel_type, edges, sense_map, sense_map)
+
+            for rel_type, edges in sorted(sense_to_synset_rels.items()):
+                _bulk_insert_edges(cur, rel_type, edges, sense_map, synset_map)
         conn.commit()
 
 
